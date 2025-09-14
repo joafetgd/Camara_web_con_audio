@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cámara Web con Voz</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f0f0f0;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+
+        #video {
+            width: 100%;
+            max-width: 640px;
+            height: auto;
+            border: 2px solid #333;
+            display: block;
+            margin: 20px auto;
+        }
+
+        .botones {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        .btn-iniciar {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        .btn-voz {
+            background-color: #2196F3;
+            color: white;
+        }
+
+        .btn-descargar {
+            background-color: #9C27B0;
+            color: white;
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        #estado {
+            text-align: center;
+            font-size: 18px;
+            margin: 10px 0;
+            color: #666;
+        }
+
+        #lienzo {
+            display: none;
+            border: 2px solid #333;
+            margin: 20px auto;
+            max-width: 100%;
+        }
+
+        .escuchando {
+            background-color: #f44336 !important;
+        }
+    </style>
+</head>
+<body>
+    <h1>Cámara Web con Reconocimiento de Voz</h1>
+    
+    <video id="video" autoplay muted></video>
+    
+    <div class="botones">
+        <button id="botonIniciar" class="btn-iniciar">Iniciar Cámara</button>
+        <button id="botonVoz" class="btn-voz">Activar Voz</button>
+        <button id="botonDescargar" class="btn-descargar" disabled>Descargar</button>
+    </div>
+    
+    <div id="estado">Presiona "Iniciar Cámara" para comenzar</div>
+    
+    <canvas id="lienzo"></canvas>
+
+    <script>
+        let video = document.getElementById('video');
+        let lienzo = document.getElementById('lienzo');
+        let contexto = lienzo.getContext('2d');
+        let estado = document.getElementById('estado');
+        
+        let botonIniciar = document.getElementById('botonIniciar');
+        let botonVoz = document.getElementById('botonVoz');
+        let botonDescargar = document.getElementById('botonDescargar');
+        
+        let transmision = null;
+        let reconocimientoVoz = null;
+        let estaEscuchando = false;
+        let fotoCapturada = null;
+
+        botonIniciar.onclick = function() {
+            navigator.mediaDevices.getUserMedia({ video: true })
+            .then(function(flujo) {
+                transmision = flujo;
+                video.srcObject = transmision;
+                botonIniciar.textContent = 'Cámara Activa';
+                estado.textContent = 'Cámara iniciada correctamente';
+            })
+            .catch(function(error) {
+                estado.textContent = 'Error al acceder a la cámara';
+            });
+        };
+
+        if ('webkitSpeechRecognition' in window) {
+            reconocimientoVoz = new webkitSpeechRecognition();
+            reconocimientoVoz.continuous = true;
+            reconocimientoVoz.lang = 'es-ES';
+            
+            reconocimientoVoz.onstart = function() {
+                estado.textContent = 'Escuchando... Di "foto"';
+                botonVoz.classList.add('escuchando');
+            };
+            
+            reconocimientoVoz.onresult = function(evento) {
+                let resultado = evento.results[evento.results.length - 1];
+                let textoEscuchado = resultado[0].transcript.toLowerCase();
+                
+                if (textoEscuchado.includes('foto')) {
+                    capturarFoto();
+                }
+            };
+            
+            reconocimientoVoz.onerror = function(evento) {
+                console.error('Error reconocimiento:', evento.error);
+                estado.textContent = 'Error en reconocimiento de voz';
+                estaEscuchando = false;
+                botonVoz.textContent = 'Activar Voz';
+                botonVoz.classList.remove('escuchando');
+            };
+            
+            reconocimientoVoz.onend = function() {
+                if (estaEscuchando) {
+                    reconocimientoVoz.start();
+                }
+            };
+        }
+
+        botonVoz.onclick = function() {
+            if (!reconocimientoVoz) {
+                estado.textContent = 'Reconocimiento no disponible';
+                return;
+            }
+            
+            if (estaEscuchando) {
+                reconocimientoVoz.stop();
+                estaEscuchando = false;
+                botonVoz.textContent = 'Activar Voz';
+                botonVoz.classList.remove('escuchando');
+                estado.textContent = 'Reconocimiento desactivado';
+            } else {
+                reconocimientoVoz.start();
+                estaEscuchando = true;
+                botonVoz.textContent = 'Desactivar Voz';
+            }
+        };
+
+        function capturarFoto() {
+            if (!transmision) {
+                estado.textContent = 'Primero inicia la cámara';
+                return;
+            }
+            
+            lienzo.width = video.videoWidth;
+            lienzo.height = video.videoHeight;
+            contexto.drawImage(video, 0, 0);
+            
+            fotoCapturada = lienzo.toDataURL('image/png');
+            lienzo.style.display = 'block';
+            botonDescargar.disabled = false;
+            
+            estado.textContent = 'Foto capturada';
+        }
+
+        botonDescargar.onclick = function() {
+            if (!fotoCapturada) {
+                estado.textContent = 'No hay foto para descargar';
+                return;
+            }
+            
+            let enlaceDescarga = document.createElement('a');
+            enlaceDescarga.href = fotoCapturada;
+            enlaceDescarga.download = 'foto.png';
+            enlaceDescarga.click();
+            
+            estado.textContent = 'Foto descargada';
+        };
+    </script>
+</body>
+</html>
